@@ -2,15 +2,15 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#2563eb">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Gestor de Pagos Mensuales</title>
     
-    <!-- Manifiesto PWA Mejorado -->
-    <link rel="manifest" href='data:application/json,{"id":"/","scope":"/","name":"Gestor de Pagos Mensuales","short_name":"Pagos","start_url":"/","display":"standalone","background_color":"#f8fafc","theme_color":"#2563eb","icons":[{"src":"https://cdn-icons-png.flaticon.com/512/1048/1048953.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}'>
+    <!-- El manifiesto se genera por JS para asegurar que el start_url sea correcto en GitHub Pages -->
+    <link id="manifest-link" rel="manifest">
 
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
@@ -25,10 +25,10 @@
             --warning: #f59e0b;
         }
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); padding-bottom: 100px; line-height: 1.5; }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); padding-bottom: 100px; line-height: 1.5; overflow-x: hidden; }
         
-        header { background: var(--primary); color: white; padding: 1.5rem; position: sticky; top: 0; z-index: 30; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        header { background: var(--primary); color: white; padding: 1.5rem; position: sticky; top: 0; z-index: 30; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); padding-top: calc(1.5rem + env(safe-area-inset-top)); }
         .header-content { max-width: 500px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
         
         main { max-width: 500px; margin: 0 auto; padding: 1rem; }
@@ -145,40 +145,50 @@
     </div>
 
     <script>
-        // Registrar Service Worker más robusto
+        // Configuración dinámica del Manifiesto PWA
+        const currentPath = window.location.pathname;
+        const manifest = {
+            "id": currentPath,
+            "name": "Gestor de Pagos Mensuales",
+            "short_name": "Pagos",
+            "start_url": currentPath,
+            "display": "standalone",
+            "orientation": "portrait",
+            "background_color": "#f8fafc",
+            "theme_color": "#2563eb",
+            "icons": [
+                {
+                    "src": "https://cdn-icons-png.flaticon.com/512/1048/1048953.png",
+                    "sizes": "512x512",
+                    "type": "image/png",
+                    "purpose": "any maskable"
+                }
+            ]
+        };
+        const stringManifest = JSON.stringify(manifest);
+        const blob = new Blob([stringManifest], {type: 'application/json'});
+        const manifestURL = URL.createObjectURL(blob);
+        document.querySelector('#manifest-link').setAttribute('href', manifestURL);
+
+        // Service Worker corregido para GitHub Pages
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 const swCode = `
-                    const CACHE_NAME = 'pagos-v1';
-                    self.addEventListener('install', (e) => {
-                        self.skipWaiting();
-                    });
-                    self.addEventListener('activate', (e) => {
-                        e.waitUntil(clients.claim());
-                    });
+                    self.addEventListener('install', (e) => self.skipWaiting());
+                    self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
                     self.addEventListener('fetch', (e) => {
                         e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
                     });
                 `;
-                const blob = new Blob([swCode], {type: 'text/javascript'});
-                const url = URL.createObjectURL(blob);
+                const swBlob = new Blob([swCode], {type: 'text/javascript'});
+                const swUrl = URL.createObjectURL(swBlob);
                 
-                // Evitar ejecución en el dominio de previsualización si es posible
+                // Solo registrar si no estamos en entorno de preview
                 if (!window.location.href.includes('usercontent.goog')) {
-                    navigator.serviceWorker.register(url)
-                        .then(reg => console.log('Service Worker registrado correctamente'))
-                        .catch(err => console.log('Error al registrar SW:', err));
+                    navigator.serviceWorker.register(swUrl).catch(console.error);
                 }
             });
         }
-
-        // Escuchar el evento de instalación para Chrome
-        let deferredPrompt;
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-            console.log('Evento de instalación capturado');
-        });
 
         let payments = JSON.parse(localStorage.getItem('web_payments')) || [];
 
@@ -251,7 +261,7 @@
                 card.innerHTML = `
                     <div style="display: flex; align-items: center; gap: 1rem;">
                         <div class="icon-box ${iconColor}">${iconSvg}</div>
-                        <div>
+                        <div style="flex: 1;">
                             <h3 style="font-size: 0.875rem; font-weight: 700;">${p.name}</h3>
                             <p style="font-size: 0.65rem; color: #94a3b8;">Día ${p.day}</p>
                             <p style="font-size: 0.875rem; font-weight: 700; color: var(--primary);">$${p.amount.toLocaleString()}</p>
